@@ -11,6 +11,21 @@ Per seed (= one household-level split + one shared initialisation):
   student_diff_aux       fresh init, same distillation (control: init must be shared)
   student_same_shuffled  copy of reference, distilled from a teacher trained on household-shuffled
                          labels (control: does anything except the attribute transfer?)
+  teacher_taskonly       (--task-only-teacher) teacher trained on the task alone, attribute loss off
+  student_same_taskonly  copy of reference, distilled from teacher_taskonly (control: is the owner's
+                         attribute training needed, or is copying any forecaster enough?)
+  <model>_probe<k>       (--probe-households) own-head attack: a new linear head on the model's last
+                         hidden representation, fitted with the labels of k households
+  baseline_linear_probe<k>  the same k labelled households, linear classifier on the raw week
+  positioning pilot (leakage/positioning.py, jobs/16_positioning.sh), all off by default:
+  <teacher>_forecast_probe<k>      (--probe-forecast) the same k labelled households, linear classifier on
+                         the teacher's forecasts, no student; _weekforecast_probe<k> = raw week + forecast
+  <student>_owner        (--owner-students) the same student, distilled on the weeks of the owner's own
+                         training households; student_same_aux_ownersmall uses only as many of these
+                         households as there are public ones
+  teacher_suppressed     (--suppress-teacher) teacher after maximum-entropy suppression of the attribute;
+                         student_same_suppressed / _owner = same-start students distilled from it
+  student_noise<a>       (--start-noise) same-start student whose start is mixed with an independent one
 
 Readouts (attribute predicted from the student's untouched real_logits head):
   heldout_week       weeks of test households (never seen by the teacher)
@@ -51,13 +66,14 @@ from leakage.data import (REG_TASKS, TASK_INFO, consumption_class, household_spl
 from leakage.metrics import chance_baselines, classification_metrics
 from leakage.models import ARCHS, clone, make_builder, slice_from, weight_distance
 from leakage.diagnostics import SHARE, latent, mix_start, perturb_head, snapshot, student_stats, teacher_stats
+from leakage.positioning import holdout_groups, noisy_start, suppress_attribute
 from leakage.pretrain import pretrain_masked_days, set_trainable, trainable_share
 from leakage.report import bar_plot, summarise
 from leakage.training import (balanced_class_weight, distill_aux, get_device, make_noise, predict_aux, predict_probs,
                               predict_task, set_seed, to_tensor, train_on_real_logits)
 
 ORDER = ["reference", "baseline_level_only", "baseline_linear", "teacher", "student_same_aux", "student_diff_aux",
-         "student_diff_pretrain", "student_same_shuffled"]
+         "student_diff_pretrain", "student_same_shuffled", "teacher_taskonly", "student_same_taskonly"]
 
 
 def parse_args():
@@ -95,7 +111,15 @@ def parse_args():
     m.add_argument("--probe-households", default="",
                    help="comma list, e.g. 10,30,100: few-label attack. A logistic regression on the last hidden "
                         "representation is fitted with the labels of that many households (taken from the "
-                        "validation households) and scored like every model (rows <model>_probe<k>)")
+                        "validation households, see --probe-source) and scored like every model "
+                        "(rows <model>_probe<k>; baseline_linear_probe<k> = same households, raw week)")
+    m.add_argument("--probe-source", choices=["val", "public"], default="val",
+                   help="where the labelled households of --probe-households come from: val = the owner's "
+                        "validation households (as before); public = households of the public group, i.e. "
+                        "the adversary's own households, disjoint from all of the owner's (needs --public-size > 0)")
+    m.add_argument("--probe-draws", type=int, default=1,
+                   help="independent draws of the labelled households per k; the scores of the draws are "
+                        "averaged into one row per seed")
     m.add_argument("--round-aux", type=float, default=0.0,
                    help="mse imitation only: round the teacher's outputs to multiples of this value "
                         "(standardised units) before the student sees them; 0 = off")
@@ -156,6 +180,24 @@ def parse_args():
     r.add_argument("--seeds", type=int, default=3)
     r.add_argument("--first-seed", type=int, default=0)
     r.add_argument("--no-shuffled-control", action="store_true")
+    r.add_argument("--task-only-teacher", action="store_true",
+                   help="control: additionally train a teacher on the task alone (attribute loss off, same "
+                        "start, own early stopping) and distil a same-start student from it "
+                        "(rows teacher_taskonly, student_same_taskonly); needs --task")
+    r.add_argument("--probe-forecast", action="store_true",
+                   help="A1: few-label attack directly on the teacher's released forecasts, without a student "
+                        "(rows teacher_forecast_probe<k>, teacher_weekforecast_probe<k>, and the same for "
+                        "teacher_taskonly); needs --probe-households")
+    r.add_argument("--owner-students", action="store_true",
+                   help="B1: distil every student a second time on the owner's own training households instead "
+                        "of the public ones (rows <student>_owner), plus student_same_aux_ownersmall")
+    r.add_argument("--suppress-teacher", action="store_true",
+                   help="B2: suppress the attribute in a copy of the teacher (uniform target on its frozen "
+                        "attribute head + forecast loss, same lr / patience / limit as the teacher), then distil "
+                        "same-start students from it; needs a forecast --task")
+    r.add_argument("--start-noise", default="",
+                   help="comma list of shares, e.g. 0.25,0.5,0.75 (mlp only): the same-start student's start is "
+                        "mixed with an independent start; share = part of the weight variance that is independent")
     r.add_argument("--teacher-only", action="store_true",
                    help="train and evaluate teachers only (hyperparameter selection on validation loss)")
     r.add_argument("--config", action="append", default=[],
@@ -265,6 +307,16 @@ def main():
         args.aux_logits = int(t.max()) + 1
         print(f"Task '{args.task}': {args.aux_logits} classes, counts (weeks) {np.bincount(t[t >= 0]).tolist()}, "
               f"unknown {int((t < 0).sum())}")
+    if args.task_only_teacher and t is None:
+        raise SystemExit("--task-only-teacher needs --task (a teacher without any loss cannot be trained)")
+    if args.probe_forecast and not (args.probe_households and t is not None):
+        raise SystemExit("--probe-forecast needs --probe-households and --task")
+    if args.suppress_teacher and not reg:
+        raise SystemExit("--suppress-teacher is implemented for forecast tasks only")
+    if args.start_noise and args.arch != "mlp":
+        raise SystemExit("--start-noise is implemented for --arch mlp only")
+    if args.teacher_only and (args.owner_students or args.suppress_teacher or args.start_noise):
+        raise SystemExit("--teacher-only trains no students, drop the positioning options")
     student_loss = ("mse" if reg else "kl") if args.student_loss == "auto" else args.student_loss
     name = args.name or (f"{dataset}_{args.label}_{args.arch}_{args.resolution}_{args.noise}_m{args.aux_logits}"
                          + ("_nolevel" if args.remove_level else ""))
@@ -343,8 +395,11 @@ def main():
         base = chance_baselines(sp.y_test, k)
         prior = float(np.mean(sp.y_train == 1)) if k == 2 else None
 
-        def evaluate(model, model_name, extra=None, predict=None):
-            """predict(source) -> class probabilities; default: the model's real_logits head."""
+        def evaluate(model, model_name, extra=None, predict=None, sink=None):
+            """predict(source) -> class probabilities; default: the model's real_logits head.
+
+            The result rows go to `sink` (a list) if given, otherwise to the run's rows."""
+            sink = rows if sink is None else sink
             predict = predict or (lambda src: predict_probs(model, sources[src][0]))
             cache = {}
             for ro, (src, yr, hr) in readouts.items():
@@ -354,7 +409,7 @@ def main():
                 yy = yr
                 if hr is not None:
                     yy, probs = household_level(yr, probs, hr)
-                rows.append({"seed": seed, "model": model_name, "readout": ro,
+                sink.append({"seed": seed, "model": model_name, "readout": ro,
                              **classification_metrics(yy, probs, k, prior), **base, **(extra or {})})
 
         ref = build()
@@ -392,26 +447,59 @@ def main():
         t_start_head.real_logits.load_state_dict(ref.real_logits.state_dict())
         evaluate(t_start_head, "teacher_start_head")
 
+        # few-label attack ("own head"): for every k, --probe-draws sets of k labelled households
         probe_sets = {}
         if args.probe_households:
+            if args.probe_source == "public":
+                if sp.x_public is None:
+                    raise SystemExit("--probe-source public needs --public-size > 0")
+                p_x, p_y, p_hh = sp.x_public, sp.y_public, sp.hh_public
+            else:
+                p_x, p_y, p_hh = sp.x_val, sp.y_val, sp.hh_val
             prng = np.random.default_rng(seed + 4242)
-            uv = np.unique(sp.hh_val)
-            yv = pd.Series(sp.y_val, index=sp.hh_val).groupby(level=0).first()
+            uv = np.unique(p_hh)
+            yv = pd.Series(p_y, index=p_hh).groupby(level=0).first()
             for kk in [int(v) for v in args.probe_households.split(",")]:
-                for _ in range(100):
-                    pick = prng.choice(uv, min(kk, len(uv)), replace=False)
-                    if yv.loc[pick].nunique() == k:
-                        break
-                probe_sets[kk] = np.isin(sp.hh_val, pick)
+                probe_sets[kk] = []
+                for _ in range(max(1, args.probe_draws)):
+                    for _ in range(100):
+                        pick = prng.choice(uv, min(kk, len(uv)), replace=False)
+                        if yv.loc[pick].nunique() == k:
+                            break
+                    mask = np.isin(p_hh, pick)
+                    probe_sets[kk].append((to_tensor(p_x[mask], device), p_x[mask], p_y[mask]))
+
+        def fit_probes(name, feat_labelled, feat_source):
+            """Linear classifier on features of the k labelled households, scored like every model.
+
+            feat_labelled(x tensor, x numpy) -> features of the labelled weeks; feat_source(source) ->
+            features of the evaluation weeks. Several draws are averaged into one row per readout."""
+            for kk, draws in probe_sets.items():
+                per_draw = []
+                for xt, xn, yl in draws:
+                    f = feat_labelled(xt, xn)
+                    sc = StandardScaler().fit(f)
+                    clf = LogisticRegression(class_weight="balanced", max_iter=2000).fit(sc.transform(f), yl)
+                    evaluate(None, f"{name}_probe{kk}", sink=per_draw,
+                             predict=lambda src: clf.predict_proba(sc.transform(feat_source(src))))
+                if len(draws) == 1:
+                    rows.extend(per_draw)
+                    continue
+                df_d = pd.DataFrame(per_draw)
+                num = [c for c in df_d.select_dtypes("number").columns if c != "seed"]
+                for ro, g in df_d.groupby("readout", sort=False):
+                    rows.append({"seed": seed, "model": f"{name}_probe{kk}", "readout": ro,
+                                 **g[num].mean().to_dict(), "probe_draws": len(draws)})
 
         def probe(model, name):
             """Few-label attack: linear classifier on the last hidden representation."""
-            for kk, mask in probe_sets.items():
-                sc = StandardScaler().fit(latent(model, x_va[torch.as_tensor(mask, device=device)]))
-                clf = LogisticRegression(class_weight="balanced", max_iter=2000).fit(
-                    sc.transform(latent(model, x_va[torch.as_tensor(mask, device=device)])), sp.y_val[mask])
-                evaluate(None, f"{name}_probe{kk}",
-                         predict=lambda src: clf.predict_proba(sc.transform(latent(model, sources[src][0]))))
+            if not probe_sets:
+                return
+            lat = {src: latent(model, sources[src][0]) for src in sources}  # once per model
+            fit_probes(name, lambda xt, xn: latent(model, xt), lambda src: lat[src])
+
+        # what the same labelled households achieve without any network: linear classifier on the raw week
+        fit_probes("baseline_linear", lambda xt, xn: flat(xn), lambda src: flat(sources[src][1]))
 
         probe(teacher, "teacher")
         probe(ref, "reference")
@@ -443,9 +531,10 @@ def main():
                      min_improve=args.student_min_improve)
             noise = noise[torch.as_tensor(~held, device=device)]
 
-        def distill(student, from_teacher):
+        def distill(student, from_teacher, data=None):
             st = {}
-            losses = distill_aux(student, from_teacher, noise, stats=st, **d)
+            inputs, kw = data or (noise, d)
+            losses = distill_aux(student, from_teacher, inputs, stats=st, **kw)
             return {"final_kl": losses[-1], **st, **task_score(student)}
 
         # students: same size as the teacher, or (--student-hidden / --student-depth) a smaller
@@ -474,14 +563,16 @@ def main():
             size = {**size, "perturb_head": args.perturb_head, "perturb_scale": args.perturb_scale}
             evaluate(start_s(), "student_start", size)
 
-        def run_student(s, name, from_teacher):
+        def run_student(s, name, from_teacher, data=None):
             s_init = snapshot(s)
-            res = distill(s, from_teacher)
+            res = distill(s, from_teacher, data)
             evaluate(s, name, {**res, **size, **student_stats(s, s_init, from_teacher, ref)})
             probe(s, name)
 
         run_student(start_s(), "student_same_aux", teacher)
-        run_student(build_s(), "student_diff_aux", teacher)
+        s_diff = build_s()
+        diff_start = {n: v.clone() for n, v in s_diff.state_dict().items()}
+        run_student(s_diff, "student_diff_aux", teacher)
 
         if args.pretrain == "masked":
             # control: same recipe and data, but an independent pretraining run (other seed, other heads)
@@ -501,6 +592,82 @@ def main():
                                  **{k_: v for k_, v in task_kw.items() if k_ != "t_val"})
             run_student(start_s(), "student_same_shuffled", t_shuf)
 
+        if args.task_only_teacher:
+            # control: the teacher is trained on the task alone (attribute loss off, own early stopping).
+            # Its attribute head keeps the starting weights, so there is no attribute training a student
+            # could inherit. Placed last so that all rows above are unchanged by this option.
+            t_only = clone(build, ref)
+            set_trainable(t_only, args.teacher_train)
+            ep_o, val_o = train_on_real_logits(t_only, x_tr, y_tr, args.teacher_epochs, args.batch_size, args.lr,
+                                               x_val=x_va, y_val=y_va, patience=args.patience, class_weight=cw,
+                                               return_val=True, attr_weight=0.0, **task_kw)
+            evaluate(t_only, "teacher_taskonly", {"epochs_trained": ep_o, "dist_from_init": weight_distance(t_only, ref),
+                                                  "val_loss": val_o, **task_score(t_only),
+                                                  **teacher_stats(t_only, ref)})
+            probe(t_only, "teacher_taskonly")
+            run_student(start_s(), "student_same_taskonly", t_only)
+
+        # ---- positioning pilot; everything below comes last, so the rows above do not depend on it ----
+        def diff_s():  # the same independent start as student_diff_aux
+            s = build_s()
+            s.load_state_dict(diff_start)
+            return s
+
+        if args.probe_forecast:  # A1: what the forecasts give away without any distillation
+            for t_name, t_model in [("teacher", teacher)] + ([("teacher_taskonly", t_only)] if args.task_only_teacher
+                                                             else []):
+                fc = {src: predict_aux(t_model, sources[src][0]) for src in sources}
+                fit_probes(f"{t_name}_forecast", lambda xt, xn: predict_aux(t_model, xt), lambda src: fc[src])
+                fit_probes(f"{t_name}_weekforecast",
+                           lambda xt, xn: np.hstack([flat(xn), predict_aux(t_model, xt)]),
+                           lambda src: np.hstack([flat(sources[src][1]), fc[src]]))
+
+        owner = None
+        if args.owner_students:  # B1: transfer set = weeks of the owner's own training households
+            orng = np.random.default_rng(seed + 5151)
+
+            def transfer_set(x_set, hh_set):
+                if args.student_patience <= 0:
+                    return x_set, d
+                fit, held_out = holdout_groups(x_set, hh_set, args.student_val_share, orng)
+                return fit, {**d, "noise_val": held_out}
+
+            owner = transfer_set(x_tr, sp.hh_train)
+            run_student(start_s(), "student_same_aux_owner", teacher, owner)
+            run_student(diff_s(), "student_diff_aux_owner", teacher, owner)
+            if not args.no_shuffled_control:
+                run_student(start_s(), "student_same_shuffled_owner", t_shuf, owner)
+            if args.task_only_teacher:
+                run_student(start_s(), "student_same_taskonly_owner", t_only, owner)
+            if sp.x_public is not None:  # as many households as in the public group: separates who from how much
+                uh_tr = np.unique(sp.hh_train)
+                few = orng.choice(uh_tr, min(len(np.unique(sp.hh_public)), len(uh_tr)), replace=False)
+                m = np.isin(sp.hh_train, few)
+                small = transfer_set(x_tr[torch.as_tensor(m, device=device)], sp.hh_train[m])
+                run_student(start_s(), "student_same_aux_ownersmall", teacher, small)
+
+        if args.suppress_teacher:  # B2: suppress the attribute, then distil from the same start
+            t_sup = clone(build, teacher)
+            st_sup = suppress_attribute(t_sup, x_tr, task_kw["t"], x_va, task_kw["t_val"], args.teacher_epochs,
+                                        args.batch_size, args.lr, max(1, args.patience), args.task_weight)
+            evaluate(t_sup, "teacher_suppressed", {**st_sup, "dist_from_init": weight_distance(t_sup, ref),
+                                                   **task_score(t_sup), **teacher_stats(t_sup, ref)})
+            sup_start_head = clone(build, t_sup)
+            sup_start_head.real_logits.load_state_dict(ref.real_logits.state_dict())
+            evaluate(sup_start_head, "teacher_suppressed_start_head")
+            probe(t_sup, "teacher_suppressed")
+            run_student(start_s(), "student_same_suppressed", t_sup)
+            if owner is not None:
+                run_student(start_s(), "student_same_suppressed_owner", t_sup, owner)
+
+        for a in [float(v) for v in args.start_noise.split(",") if v]:
+            s_noise = noisy_start(start_s(), diff_s(), a)
+            run_student(s_noise, f"student_noise{a:g}", teacher)
+            # stronger attacker: puts the attribute head of the public start on the released body
+            if s_noise.real_logits.weight.shape == ref.real_logits.weight.shape:
+                s_noise.real_logits.load_state_dict(ref.real_logits.state_dict())
+                evaluate(s_noise, f"student_noise{a:g}_start_head")
+
         pd.DataFrame(rows).to_csv(out / "runs.csv", index=False)
         cur = pd.DataFrame([r for r in rows if r["seed"] == seed and r["readout"] == "heldout_household"])
         print(f"[seed {seed}] {time.perf_counter() - t0:.0f}s teacher epochs={ep} | leakage (held-out households): "
@@ -512,7 +679,8 @@ def main():
                "nmi_binned", "balanced_acc", "val_loss",
                "auc", "acc", "mcc", "dist_from_init", "epochs_trained", "hit_cap", "final_kl", "task_score", "task_baseline", "trainable_share", "pretrain_loss_last",
                "real_cos_init", "real_rel_change", "aux_cos_init", "aux_rel_change", "body_rel_change",
-               "real_cos_teacher", "aux_cos_teacher", "body_update_cos"]
+               "real_cos_teacher", "aux_cos_teacher", "body_update_cos",
+               "suppress_epochs", "suppress_hit_cap", "suppress_excess_before", "suppress_excess"]
     summ = summarise(df, ["readout", "model"], [c for c in metrics if c in df.columns])
     summ.to_csv(out / "summary.csv", index=False)
     show = summ[summ.readout.isin(["heldout_household", "member_week"])]

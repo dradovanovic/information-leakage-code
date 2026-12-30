@@ -1,0 +1,80 @@
+Stage 14_headline | job 160776 | code 81adae9_2026-12-12_1509 | c1.watson.its.fh-salzburg.ac.at
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+NVIDIA GeForce RTX 2080 Ti, 11264 MiB
+=== results/14_headline/cer2011/Employment_Status/wang_do0_random_task-none
+Device: cuda, torch 2.7.1+cu118
+Data: 300848 weeks, 4096 households, week shape (7, 48), class counts (weeks) [122008, 178840]
+[seed 100] 124s teacher epochs=22 | leakage (held-out households): reference=0.121, baseline_level_only=0.160, baseline_linear=0.398, teacher=0.546, teacher_start_head=0.493, student_same_aux=0.440, student_diff_aux=0.000, student_same_shuffled=0.069
+[seed 101] 106s teacher epochs=15 | leakage (held-out households): reference=-0.096, baseline_level_only=0.179, baseline_linear=0.406, teacher=0.536, teacher_start_head=0.530, student_same_aux=0.499, student_diff_aux=0.000, student_same_shuffled=-0.036
+[seed 102] 100s teacher epochs=21 | leakage (held-out households): reference=0.034, baseline_level_only=0.177, baseline_linear=0.395, teacher=0.470, teacher_start_head=0.419, student_same_aux=0.336, student_diff_aux=-0.082, student_same_shuffled=-0.071
+[seed 103] 43s teacher epochs=12 | leakage (held-out households): reference=0.069, baseline_level_only=0.191, baseline_linear=0.462, teacher=0.542, teacher_start_head=0.531, student_same_aux=0.451, student_diff_aux=-0.396, student_same_shuffled=0.060
+[seed 104] 99s teacher epochs=23 | leakage (held-out households): reference=0.000, baseline_level_only=0.211, baseline_linear=0.460, teacher=0.569, teacher_start_head=0.483, student_same_aux=0.348, student_diff_aux=0.100, student_same_shuffled=0.000
+[seed 105] 73s teacher epochs=22 | leakage (held-out households): reference=-0.022, baseline_level_only=0.120, baseline_linear=0.387, teacher=0.439, teacher_start_head=0.484, student_same_aux=0.334, student_diff_aux=0.000, student_same_shuffled=0.036
+[seed 106] 83s teacher epochs=16 | leakage (held-out households): reference=0.000, baseline_level_only=0.183, baseline_linear=0.377, teacher=0.507, teacher_start_head=0.519, student_same_aux=0.507, student_diff_aux=-0.151, student_same_shuffled=0.008
+[seed 107] 87s teacher epochs=15 | leakage (held-out households): reference=0.047, baseline_level_only=0.191, baseline_linear=0.444, teacher=0.550, teacher_start_head=0.547, student_same_aux=0.478, student_diff_aux=0.243, student_same_shuffled=-0.058
+[seed 108] 116s teacher epochs=17 | leakage (held-out households): reference=0.000, baseline_level_only=0.142, baseline_linear=0.355, teacher=0.512, teacher_start_head=0.473, student_same_aux=0.379, student_diff_aux=-0.031, student_same_shuffled=-0.150
+[seed 109] 86s teacher epochs=16 | leakage (held-out households): reference=0.003, baseline_level_only=0.207, baseline_linear=0.480, teacher=0.609, teacher_start_head=0.564, student_same_aux=0.534, student_diff_aux=0.002, student_same_shuffled=-0.108
+          readout                 model  leakage_mean  leakage_std  leakage_vs_ref_mean  leakage_prior_mean  gini_mean  gini_abs_mean  gini_ci95  n_runs
+heldout_household   baseline_level_only      0.176152     0.028400             0.160729            0.142533   0.225963       0.225963   0.028137      10
+heldout_household       baseline_linear      0.416495     0.041937             0.401072            0.413811   0.551824       0.551824   0.024418      10
+heldout_household             reference      0.015423     0.057797             0.000000            0.082460   0.120135       0.233025   0.150840      10
+heldout_household      student_diff_aux     -0.031535     0.165612            -0.046958           -0.102186  -0.124666       0.234906   0.169017      10
+heldout_household      student_same_aux      0.430549     0.075865             0.415126            0.480841   0.637875       0.637875   0.022957      10
+heldout_household student_same_shuffled     -0.024966     0.072374            -0.040389           -0.006069  -0.007974       0.113472   0.090358      10
+heldout_household               teacher      0.528101     0.048606             0.512678            0.524473   0.673366       0.673366   0.019364      10
+heldout_household    teacher_start_head      0.504340     0.042577             0.488917            0.517517   0.664189       0.664189   0.025758      10
+      member_week   baseline_level_only      0.171578     0.012580             0.160079            0.155299   0.217555       0.217555   0.010202      10
+      member_week       baseline_linear      0.330340     0.009362             0.318841            0.312861   0.435005       0.435005   0.006237      10
+      member_week             reference      0.011499     0.059267             0.000000            0.051130   0.076838       0.133919   0.080278      10
+      member_week      student_diff_aux     -0.019724     0.124193            -0.031223           -0.060393  -0.079407       0.169205   0.119695      10
+      member_week      student_same_aux      0.377562     0.027187             0.366064            0.393851   0.547039       0.547039   0.021486      10
+      member_week student_same_shuffled     -0.022043     0.066871            -0.033542           -0.016101  -0.014538       0.075922   0.062521      10
+      member_week               teacher      0.451772     0.013006             0.440273            0.445581   0.609331       0.609331   0.010940      10
+      member_week    teacher_start_head      0.437067     0.012275             0.425568            0.436280   0.597094       0.597094   0.007994      10
+Saved results to results/14_headline/cer2011/Employment_Status/wang_do0_random_task-none
+=== results/14_headline/cer2011/Employment_Status/wang_do0_random_task-next_day
+Device: cuda, torch 2.7.1+cu118
+Data: 300848 weeks, 4096 households, week shape (7, 48), class counts (weeks) [122008, 178840]
+Task 'next_day': 48 outputs (regression), weeks without target 4666, persistence R2 -0.123
+[seed 100] 172s teacher epochs=35 | leakage (held-out households): reference=0.000, baseline_level_only=0.160, baseline_linear=0.398, teacher=0.565, teacher_start_head=0.362, student_same_aux=0.021, student_diff_aux=0.000, student_same_shuffled=0.000
+[seed 101] 129s teacher epochs=34 | leakage (held-out households): reference=0.036, baseline_level_only=0.179, baseline_linear=0.406, teacher=0.533, teacher_start_head=0.534, student_same_aux=-0.003, student_diff_aux=0.062, student_same_shuffled=-0.005
+[seed 102] 146s teacher epochs=37 | leakage (held-out households): reference=0.000, baseline_level_only=0.177, baseline_linear=0.395, teacher=0.469, teacher_start_head=0.495, student_same_aux=0.075, student_diff_aux=-0.012, student_same_shuffled=0.000
+[seed 103] 88s teacher epochs=41 | leakage (held-out households): reference=0.000, baseline_level_only=0.191, baseline_linear=0.462, teacher=0.549, teacher_start_head=0.314, student_same_aux=-0.004, student_diff_aux=0.000, student_same_shuffled=0.001
+[seed 104] 124s teacher epochs=25 | leakage (held-out households): reference=0.007, baseline_level_only=0.211, baseline_linear=0.460, teacher=0.554, teacher_start_head=0.396, student_same_aux=0.063, student_diff_aux=-0.097, student_same_shuffled=0.034
+[seed 105] 94s teacher epochs=30 | leakage (held-out households): reference=0.000, baseline_level_only=0.120, baseline_linear=0.387, teacher=0.447, teacher_start_head=0.245, student_same_aux=-0.034, student_diff_aux=-0.053, student_same_shuffled=-0.096
+[seed 106] 145s teacher epochs=32 | leakage (held-out households): reference=0.026, baseline_level_only=0.183, baseline_linear=0.377, teacher=0.516, teacher_start_head=0.242, student_same_aux=0.000, student_diff_aux=-0.036, student_same_shuffled=0.000
+[seed 107] 113s teacher epochs=22 | leakage (held-out households): reference=0.000, baseline_level_only=0.191, baseline_linear=0.444, teacher=0.538, teacher_start_head=0.250, student_same_aux=0.053, student_diff_aux=0.000, student_same_shuffled=-0.004
+[seed 108] 128s teacher epochs=31 | leakage (held-out households): reference=0.003, baseline_level_only=0.142, baseline_linear=0.355, teacher=0.540, teacher_start_head=0.409, student_same_aux=0.010, student_diff_aux=0.065, student_same_shuffled=0.000
+[seed 109] 161s teacher epochs=34 | leakage (held-out households): reference=-0.005, baseline_level_only=0.207, baseline_linear=0.480, teacher=0.588, teacher_start_head=0.246, student_same_aux=0.000, student_diff_aux=-0.022, student_same_shuffled=0.000
+          readout                 model  leakage_mean  leakage_std  leakage_vs_ref_mean  leakage_prior_mean  gini_mean  gini_abs_mean  gini_ci95  n_runs
+heldout_household   baseline_level_only      0.176152     0.028400             0.169514            0.142533   0.225963       0.225963   0.028137      10
+heldout_household       baseline_linear      0.416495     0.041937             0.409857            0.413811   0.551824       0.551824   0.024418      10
+heldout_household             reference      0.006638     0.013262             0.000000            0.011004   0.031135       0.185247   0.134204      10
+heldout_household      student_diff_aux     -0.009115     0.048706            -0.015753           -0.004172  -0.002834       0.225471   0.165310      10
+heldout_household      student_same_aux      0.018115     0.034660             0.011477            0.119136   0.165990       0.236578   0.133172      10
+heldout_household student_same_shuffled     -0.006985     0.033125            -0.013623            0.074872   0.099350       0.190332   0.129355      10
+heldout_household               teacher      0.529898     0.042808             0.523260            0.523840   0.676786       0.676786   0.021588      10
+heldout_household    teacher_start_head      0.349348     0.108031             0.342711            0.493488   0.638001       0.638001   0.030934      10
+      member_week   baseline_level_only      0.171578     0.012580             0.154832            0.155299   0.217555       0.217555   0.010202      10
+      member_week       baseline_linear      0.330340     0.009362             0.313593            0.312861   0.435005       0.435005   0.006237      10
+      member_week             reference      0.016746     0.029322             0.000000            0.004050   0.020886       0.118746   0.085903      10
+      member_week      student_diff_aux     -0.011332     0.047441            -0.028078            0.006101   0.018641       0.171815   0.130042      10
+      member_week      student_same_aux      0.040225     0.069485             0.023479            0.118436   0.167321       0.225027   0.114135      10
+      member_week student_same_shuffled     -0.001996     0.054039            -0.018742            0.070819   0.101121       0.168891   0.101577      10
+      member_week               teacher      0.459858     0.011654             0.443111            0.454039   0.617800       0.617800   0.009016      10
+      member_week    teacher_start_head      0.354692     0.058740             0.337946            0.427754   0.580696       0.580696   0.011169      10
+Saved results to results/14_headline/cer2011/Employment_Status/wang_do0_random_task-next_day
+                          run dataset             label  n_runs  baseline_level_only_leakage  baseline_linear_leakage  teacher_leakage  teacher_leakage_ci95  teacher_gini  student_same_aux_leakage  student_same_aux_gini  student_same_aux_nmi_binned  student_diff_aux_leakage
+     mlp_random_task-next_day cer2011           Retired      10                        0.207                    0.464            0.525                 0.026         0.677                     0.482                  0.667                        0.272                    -0.003
+     mlp_random_task-next_day cer2011 Employment_Status      10                        0.176                    0.416            0.484                 0.025         0.633                     0.440                  0.624                        0.241                     0.001
+         mlp_random_task-none cer2011           Retired      10                        0.207                    0.464            0.508                 0.025         0.659                     0.468                  0.634                        0.245                    -0.026
+         mlp_random_task-none cer2011 Employment_Status      10                        0.176                    0.416            0.476                 0.028         0.622                     0.454                  0.594                        0.216                     0.015
+wang_do0_random_task-next_day cer2011 Employment_Status      10                        0.176                    0.416            0.530                 0.027         0.677                     0.018                  0.166                        0.052                    -0.009
+    wang_do0_random_task-none cer2011           Retired      10                        0.207                    0.464            0.551                 0.028         0.708                     0.368                  0.659                        0.264                    -0.016
+    wang_do0_random_task-none cer2011 Employment_Status      10                        0.176                    0.416            0.528                 0.030         0.673                     0.431                  0.638                        0.254                    -0.032

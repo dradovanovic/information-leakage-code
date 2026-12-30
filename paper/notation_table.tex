@@ -1,0 +1,74 @@
+% Notation table for the paper (two columns: symbol or expression, meaning).
+% Merges and replaces the earlier background table; the label tab:notation is the same.
+% Use: \input{notation_table} in the acmart document.
+% Needs only booktabs and amsmath, which acmart already loads.
+\begin{table*}[p]
+\centering
+\caption{Notation. $\mathcal{T}$ marks the teacher, $\mathcal{S}$ the student and $0$ the shared start.}
+\label{tab:notation}
+\footnotesize
+\newcommand{\notationgroup}[1]{\multicolumn{2}{@{}l}{\textit{#1}}\\\addlinespace[1pt]}
+\begin{tabular}{@{}p{0.33\textwidth}p{0.64\textwidth}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} \\
+\midrule
+\notationgroup{Data and household attribute}
+$h$, $\mathcal{W}_h$ & Household and the set of its recorded weeks \\
+$x \in \mathbb{R}^{7 \times d}$ & Input sample: load of one household in one week, log-scaled and standardised; $d$ readings per day (48 or 96) \\
+$x^{+} \in \mathbb{R}^{d}$ & Forecast target: load of the day that follows week $x$, log-scaled and standardised \\
+$\tau$ & Private household attribute that the teacher learns, for example retired or not \\
+$y \in \{0,1\}^{C}$ & Label of $\tau$ from the survey, as a one-hot vector; $C$ classes \\
+$\mathcal{H}_{\mathrm{priv}}$, $\mathcal{H}_{\mathrm{pub}}$, $\mathcal{H}_{\mathrm{test}}$ & Disjoint household groups: the owner's, the adversary's and the target households \\
+$\mathcal{D}_{\mathcal{T}}$ & Training data of the teacher: weeks $x$ of $\mathcal{H}_{\mathrm{priv}}$ with label $y$ and next day $x^{+}$ \\
+$\mathcal{D}_{\mathrm{dist}}$ & Distillation data: weeks $x$ of $\mathcal{H}_{\mathrm{pub}}$ without labels, or noise \\
+$\mathcal{X}_{\tau}$ & Diagnostic inputs used to test for $\tau$: weeks $x$ of $\mathcal{H}_{\mathrm{test}}$ \\
+\addlinespace
+\notationgroup{Knowledge distillation}
+$\mathcal{T}$, $\mathcal{S}$ & Teacher model and student model; in our experiments both have the same architecture \\
+$\mathbf{z}^{(\mathcal{T})}, \mathbf{z}^{(\mathcal{S})} \in \mathbb{R}^{C}$ & Class logits of teacher and student \\
+$p_i^{(\mathcal{T})}, p_i^{(\mathcal{S})}$ & Softmax probability of class $i$, computed from $\mathbf{z}/T$ \\
+$T \ge 1$ & Temperature that softens the logits; we use $T = 1$ \\
+$\operatorname{KL}(\cdot \,\Vert\, \cdot)$ & Kullback--Leibler divergence \\
+$\mathcal{L}_{\mathrm{hard}}$, $\;\mathcal{L}_{\mathrm{soft}} = \operatorname{KL}(\mathbf{p}^{(\mathcal{T})} \,\Vert\, \mathbf{p}^{(\mathcal{S})})$ & Cross-entropy of the student with the true label $y$ (at $T = 1$), and its divergence from the teacher \\
+$\mathcal{L}_{\mathrm{KD}} = \alpha\, \mathcal{L}_{\mathrm{hard}} + (1 - \alpha)\, T^2 \mathcal{L}_{\mathrm{soft}}$ & Standard distillation loss; $\alpha \in [0, 1]$ weights hard against soft loss. Our student has no labels, so $\alpha = 0$ \\
+\addlinespace
+\notationgroup{Networks and training in our setting}
+$\theta = (\phi, \omega, \beta)$ & All weights of a network: body $\phi$, released head $\omega$, attribute head $\beta$ \\
+$g_\phi(x) \in \mathbb{R}^{n}$ & Last hidden representation, computed by the body; $n$ hidden units \\
+$f_\theta(x) = r_\omega(g_\phi(x)) \in \mathbb{R}^{m}$ & Released outputs: the forecast of $x^{+}$ ($m = d$), or $m$ auxiliary outputs without a task \\
+$\mathbf{z}_\theta(x) = a_\beta(g_\phi(x)) \in \mathbb{R}^{C}$ & Attribute logits, never released; $\mathbf{p}_\theta(x) = \operatorname{softmax}(\mathbf{z}_\theta(x))$ \\
+$\theta_0 = (\phi_0, \omega_0, \beta_0)$ & Shared start: the common weights before any training on $\tau$, random or pretrained \\
+$\theta_{\mathcal{T}}$, $\theta_{\mathcal{S}}$ & Weights of the trained teacher and student; $f_{\mathcal{T}} = f_{\theta_{\mathcal{T}}}$, $\mathbf{z}^{(\mathcal{T})} = \mathbf{z}_{\theta_{\mathcal{T}}}(x)$, and the same for $\mathcal{S}$ \\
+$\mathcal{L}_{\mathrm{attr}}(\theta) = \mathbb{E}_{\mathcal{D}_{\mathcal{T}}}[-w_y \sum_{i} y_i \log p_{\theta,i}(x)]$ & Attribute loss: cross-entropy with class weight $w_y$, inverse to the class frequency \\
+$\mathcal{L}_{\mathrm{fc}}(\theta) = \mathbb{E}_{\mathcal{D}_{\mathcal{T}}}[\tfrac{1}{m} \lVert x^{+} - f_\theta(x) \rVert^2]$ & Forecast loss: mean squared error \\
+$\mathcal{L}_{\mathcal{T}} = \mathcal{L}_{\mathrm{attr}} + \lambda\, \mathcal{L}_{\mathrm{fc}}$ & Teacher loss; $\lambda \ge 0$ weights the forecast. With auxiliary outputs $\lambda = 0$, so $\omega$ is never trained \\
+$\pi_\theta(x) = \operatorname{softmax}(f_\theta(x))$ & Auxiliary outputs as a distribution \\
+$\mathcal{L}_{\mathcal{S}}(\theta) = \mathbb{E}_{\mathcal{D}_{\mathrm{dist}}}[\operatorname{KL}(\pi_{\theta_{\mathcal{T}}}(x) \,\Vert\, \pi_\theta(x))]$ & Student loss for auxiliary outputs: soft loss on the released outputs instead of the class logits \\
+$\mathcal{L}_{\mathcal{S}}(\theta) = \mathbb{E}_{\mathcal{D}_{\mathrm{dist}}}[\tfrac{1}{m} \lVert f_{\mathcal{T}}(x) - f_\theta(x) \rVert^2]$ & Student loss for a released forecast \\
+\addlinespace
+\notationgroup{Threat model and attacks}
+$\nabla_\beta \mathcal{L}_{\mathcal{S}} = 0 \;\Rightarrow\; \beta_{\mathcal{S}} = \beta_0$ & The student loss never reaches the attribute head, so this head keeps its starting weights \\
+$a_{\beta_0}(g_{\phi_{\mathcal{S}}}(x))$ & Attack without labels: the untouched attribute head reads the student's body; needs $\beta_0$ \\
+$a_{\beta'}(g_{\phi_{\mathcal{S}}}(x))$ & Attack with few labels: a new linear head $\beta'$, fitted on $k$ labelled households of $\mathcal{H}_{\mathrm{pub}}$; $\beta_0$ is not needed \\
+$f_{\mathcal{T}}(x) + \xi$, $\;\rho \cdot \operatorname{round}(f_{\mathcal{T}}(x) / \rho)$ & Defences: the owner adds noise $\xi \sim \mathcal{N}(0, \sigma_\xi^2 I)$ to the forecast, or rounds it to multiples of $\rho$ \\
+\addlinespace
+\notationgroup{Mechanism (one small gradient step of teacher and student from $\theta_0$, with step sizes $\varepsilon$ and $\eta$)}
+$\Delta\theta_{\mathcal{T}} = -\varepsilon \nabla \mathcal{L}_{\mathcal{T}}(\theta_0)$ & Teacher update, so $\theta_{\mathcal{T}} = \theta_0 + \Delta\theta_{\mathcal{T}}$ \\
+$\Delta\theta_{\mathcal{T}} = \Delta\theta_{\mathrm{attr}} + \lambda\, \Delta\theta_{\mathrm{fc}}$ & Its parts $\Delta\theta_{\mathrm{attr}} = -\varepsilon \nabla \mathcal{L}_{\mathrm{attr}}(\theta_0)$ and $\Delta\theta_{\mathrm{fc}} = -\varepsilon \nabla \mathcal{L}_{\mathrm{fc}}(\theta_0)$ \\
+$J(x) = \partial f_\theta(x) / \partial \theta \,\big|_{\theta_0}$ & Jacobian of the released outputs at the shared start \\
+$G = \mathbb{E}_{\mathcal{D}_{\mathrm{dist}}}[J(x)^\top A(x)\, J(x)] \succeq 0$ & What the released outputs reveal about a weight change; $A = \tfrac{2}{m} I$ for squared error, $A = \operatorname{diag}(\pi) - \pi\pi^\top$ for KL, with $\pi = \pi_{\theta_0}(x)$ \\
+$\Delta\theta_{\mathcal{S}} \approx \eta\, G\, \Delta\theta_{\mathcal{T}}$ & Student update to first order: the teacher update, filtered by $G$ \\
+$\Delta\theta_{\mathcal{S}}^\top \Delta\theta_{\mathcal{T}} \approx \eta\, \Delta\theta_{\mathcal{T}}^\top G\, \Delta\theta_{\mathcal{T}} \ge 0$ & To first order, the student never moves against the teacher. For $\lambda > 0$ this holds for the whole update, not for $\Delta\theta_{\mathrm{attr}}$ alone \\
+\addlinespace
+\notationgroup{Controls and evaluation}
+$\theta_0'$ & Different start, drawn independently of $\theta_0$; control for the shared start \\
+$\tilde{y}$ & Label permuted between households; a teacher trained on $\tilde{y}$ is the control for the attribute itself \\
+$\mathcal{L}_{\mathcal{T}} = \mathcal{L}_{\mathrm{fc}}$ & Forecast-only teacher; control for what the forecast reveals without training on $\tau$ \\
+$\bar{\mathbf{p}}_h = \tfrac{1}{|\mathcal{W}_h|} \sum_{x \in \mathcal{W}_h} \mathbf{p}_\theta(x)$ & Household prediction: mean of the predicted probabilities over its weeks \\
+$\mathrm{AUC}$, $\;\mathrm{Gini} = 2\,\mathrm{AUC} - 1$ & Ranking quality on $\mathcal{H}_{\mathrm{test}}$ for $C = 2$; Gini is 0 for guessing and 1 for a perfect ranking \\
+$\mathrm{BA}$, $\;\mathrm{nBA} = (\mathrm{BA} - \tfrac{1}{C}) / (1 - \tfrac{1}{C})$ & Balanced accuracy, with the threshold set to match the attribute's share in the training data, and its normalised form (0 for guessing, 1 for a perfect classification) \\
+$R^2$ & Forecast quality: share of the variance of $x^{+}$ explained by $f_\theta(x)$ \\
+$\bar{\delta} \pm t_{0.975,\,N-1}\, \operatorname{sd}(\delta) / \sqrt{N}$ & Leakage: mean over $N$ runs of $\delta$, the student's score minus a control's score, with its 95\% confidence interval \\
+\bottomrule
+\end{tabular}
+\end{table*}

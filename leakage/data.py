@@ -32,6 +32,8 @@ class Split:
     t_val: np.ndarray = None
     t_test: np.ndarray = None
     n_task: int = 0
+    # attribute labels of the public group; used only by the few-label probe (--probe-source public)
+    y_public: np.ndarray = None
 
 
 SEASONS = ("winter", "spring", "summer", "autumn")
@@ -155,7 +157,8 @@ def household_split(x, y, hh, seed, test_size=0.2, val_size=0.1, max_weeks_per_h
     Households are stratified by their label; each household keeps all its weeks
     (optionally subsampled to `max_weeks_per_household` for fast CPU runs).
     public_size > 0 first sets aside that share of households as an unlabelled "public" group
-    (their labels are never used); test_size and val_size then apply to the remaining households.
+    (their labels are never used, except for the few labelled households of --probe-source public);
+    test_size and val_size then apply to the remaining households.
     With public_size = 0 the split is identical to earlier versions.
     """
     rng = np.random.default_rng(seed)
@@ -192,9 +195,11 @@ def household_split(x, y, hh, seed, test_size=0.2, val_size=0.1, max_weeks_per_h
     assert not (set(htr) & set(hte)) and not (set(htr) & set(hva)), "household leakage between splits"
     xpu = hpu = None
     if len(h_public):
-        xpu, _, hpu = take(h_public)
+        xpu, ypu, hpu = take(h_public)
         assert not (set(hpu) & (set(htr) | set(hva) | set(hte))), "public households overlap the splits"
     sp = Split(xtr, ytr, htr, xva, yva, hva, xte, yte, hte, int(len(np.unique(y))), xpu, hpu)
+    if len(h_public):
+        sp.y_public = ypu
     if t is not None:
         sp.t_train, sp.t_val, sp.t_test = (t[np.isin(hh, ids)] for ids in (h_train, h_val, h_test))
         # class labels (int, -1 = unknown) or regression targets (float [n, d], NaN = unknown)

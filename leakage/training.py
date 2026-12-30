@@ -99,7 +99,8 @@ def _batches(n, batch_size, device, shuffle=True):
 # --------------------------------------------------------------------------------------
 def train_on_real_logits(model, x, y, epochs, batch_size, lr=1e-3, weight_decay=0.0,
                          x_val=None, y_val=None, patience=None, class_weight=None, return_val=False,
-                         t=None, t_val=None, task_class_weight=None, task_weight=1.0, task_kind="class"):
+                         t=None, t_val=None, task_class_weight=None, task_weight=1.0, task_kind="class",
+                         attr_weight=1.0):
     """Cross-entropy on the real logits; without `t` the aux head gets no direct gradient.
 
     With `t` (labels of a benign second task, -1 = unknown) the aux head is trained on that task
@@ -107,11 +108,17 @@ def train_on_real_logits(model, x, y, epochs, batch_size, lr=1e-3, weight_decay=
     early stopping is the same sum. With task_kind="reg", `t` holds float targets [n, d] (NaN =
     unknown) and the task loss is the mean squared error of the aux outputs.
 
+    attr_weight scales the attribute loss. With attr_weight=0 the attribute loss is left out
+    completely (teacher trained on the task alone, needs `t`): the attribute head gets no gradient
+    and keeps its starting weights, and early stopping uses the task loss only.
+
     x, y (and x_val, y_val) are tensors on the model's device. Early stopping with restore of
     the best weights is used only when validation data and `patience` are given.
     Returns the number of epochs actually trained, or (epochs, best validation loss) with
     return_val=True. The validation loss uses the same class weights as training.
     """
+    if attr_weight <= 0 and t is None:
+        raise ValueError("attr_weight=0 needs a second task (t), otherwise there is nothing to train on")
     clip = weight_decay > 0
     opt = (torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay) if clip
            else torch.optim.Adam(model.parameters(), lr=lr))
@@ -139,7 +146,9 @@ def train_on_real_logits(model, x, y, epochs, batch_size, lr=1e-3, weight_decay=
         model.train()
         for b in _batches(len(x), batch_size, x.device):
             real, aux = model(x[b])
-            loss = F.cross_entropy(real, y[b], weight=w)
+            loss = 0.0
+            if attr_weight > 0:
+                loss = attr_weight * F.cross_entropy(real, y[b], weight=w)
             if t is not None:
                 loss = loss + task_weight * task_loss(aux, t[b])
             opt.zero_grad(set_to_none=True)
@@ -154,7 +163,8 @@ def train_on_real_logits(model, x, y, epochs, batch_size, lr=1e-3, weight_decay=
                 tot = tot_t = 0.0
                 for b in _batches(len(x_val), EVAL_BATCH, x.device, shuffle=False):
                     real, aux = model(x_val[b])
-                    tot += F.cross_entropy(real, y_val[b], weight=w, reduction="sum").item()
+                    if attr_weight > 0:
+                        tot += attr_weight * F.cross_entropy(real, y_val[b], weight=w, reduction="sum").item()
                     if t_val is not None:
                         tot_t += task_loss(aux, t_val[b], "sum").item()
             val = tot / len(x_val)

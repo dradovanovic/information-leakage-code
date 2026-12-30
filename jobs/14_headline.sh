@@ -2,7 +2,7 @@
 # Frozen headline run for the paper tables: one configuration for all architectures.
 #   teacher: learning rate 3e-4 (gentle fine-tuning), early stopping, at most 200 epochs, task weight 1
 #   student: configs/distill.json (lr 3e-4, batch 1024), label-free early stopping, at most 600 epochs,
-#            50000 weeks of real load of the public households
+#            all weeks of real load of the public households (MAX_WEEKS limits them, default: no limit)
 #   seeds:   fresh seeds (from 100) that were not used while choosing this configuration
 # Runs per job: <cfg>_<start>_task-<task>; start = random, and masked (pretrained start, daypatch only).
 #   sbatch --export=ALL,CFG=mlp,LABEL=Retired jobs/14_headline.sh
@@ -22,7 +22,7 @@ for start in ${STARTS:-random}; do
     for task in ${TASKS:-none next_day}; do
         run_one "$DATASET" "$LABEL" "${CFG}_${start}_task-${task}" \
             --config configs/distill.json --config "configs/$CFG.json" \
-            --resolution native --public-size 0.2 --n-noise 50000 --noise public_load \
+            --resolution native --public-size 0.2 --n-noise "${MAX_WEEKS:-100000000}" --noise public_load \
             --task "$task" "${pre[@]}" \
             --lr "${TEACHER_LR:-0.0003}" --teacher-epochs "${TEACHER_CAP:-200}" --task-weight 1 \
             --student-patience 5 --student-epochs "${STUDENT_CAP:-600}" \
